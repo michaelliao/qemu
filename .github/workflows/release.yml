@@ -65,7 +65,9 @@ jobs:
                        --enable-curses \
                        --disable-sdl \
                        --disable-gtk \
-                       --disable-werror
+                       --disable-werror \
+                       --extra-cflags="-march=x86-64 -mtune=generic" \
+                       --extra-cxxflags="-march=x86-64 -mtune=generic"
 
       - name: Build
         run: ninja -C build qemu-system-riscv64 qemu-system-riscv32
