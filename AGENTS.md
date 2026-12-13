@@ -90,8 +90,8 @@ bits):
 
 | Offset | Name | Access | Meaning |
 | --- | --- | --- | --- |
-| `0x000` | `CURSOR_X` | R/W | Cursor column (0..79) |
-| `0x004` | `CURSOR_Y` | R/W | Cursor row (0..24) |
+| `0x000` | `CURSOR_POS` | R/W | Cursor position: bits 15..0 = X (0..79), bits 31..16 = Y (0..24) |
+| `0x004` | `CURSOR_STATUS` | R/W | Cursor status (reserved for future use) |
 | `0x008` | `COLOR` | R/W | Default color attribute (used for blank fill) |
 | `0x00C` | `STATUS` | RO | Bit0 READY, Bit1 UPDATED (cleared on read) |
 | `0x010` | `RESET` | WO | Reset cursor + `START_LINE`, full redraw on next tick (FB untouched) |
@@ -130,8 +130,8 @@ intensity bit).
 of 25 rows and physical screen row `r` displays buffer row
 `(start_line + r) % 25`. Scrolling therefore only updates this register — no
 FB data is moved. Changing it maps every cell to a new screen position, so it
-forces a full redraw on the next tick; the cursor (`CURSOR_Y`) is a logical
-buffer row and is mapped through the same offset.
+forces a full redraw on the next tick; the cursor row (bits 31..16 of
+`CURSOR_POS`) is a logical buffer row and is mapped through the same offset.
 
 ## Gotchas discovered
 

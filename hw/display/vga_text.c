@@ -41,14 +41,14 @@ OBJECT_DECLARE_SIMPLE_TYPE(VGATextState, VGA_TEXT)
 #define VGA_TEXT_MMIO_SIZE   0x100
 
 /* VGA Text Mode Registers (MMIO offsets) */
-#define VGA_REG_CURSOR_X     0x00    /* Cursor X position (R/W) */
-#define VGA_REG_CURSOR_Y     0x04    /* Cursor Y position (R/W) */
-#define VGA_REG_COLOR        0x08    /* Default color attribute (R/W) */
-#define VGA_REG_STATUS       0x0C    /* Status register (RO) */
-#define VGA_REG_RESET        0x10    /* Reset display (WO) */
-#define VGA_REG_START_LINE   0x14    /* Top visible buffer row, 0..24 (R/W) */
-#define VGA_REG_FB_ADDR_LO   0x18    /* Frame buffer address, bits 31..0 (R/W) */
-#define VGA_REG_FB_ADDR_HI   0x1C    /* Frame buffer address, bits 63..32 (R/W, 0 on rv32) */
+#define VGA_REG_CURSOR_POS    0x00    /* Cursor position: low 16 bits X, high 16 bits Y (R/W) */
+#define VGA_REG_CURSOR_STATUS 0x04    /* Cursor status, reserved for future use (R/W) */
+#define VGA_REG_COLOR         0x08    /* Default color attribute (R/W) */
+#define VGA_REG_STATUS        0x0C    /* Status register (RO) */
+#define VGA_REG_RESET         0x10    /* Reset display (WO) */
+#define VGA_REG_START_LINE    0x14    /* Top visible buffer row, 0..24 (R/W) */
+#define VGA_REG_FB_ADDR_LO    0x18    /* Frame buffer address, bits 31..0 (R/W) */
+#define VGA_REG_FB_ADDR_HI    0x1C    /* Frame buffer address, bits 63..32 (R/W, 0 on rv32) */
 
 /* Refresh timer period: 30 frames per second */
 #define VGA_REFRESH_HZ       30
@@ -69,13 +69,14 @@ struct VGATextState {
 
     uint64_t base_addr;
 
-    /* VGA 核心状态 */
+    /* VGA status */
     uint8_t buffer[VGA_BUFFER_SIZE];     /* shadow copy of the guest FB */
     uint8_t old_buffer[VGA_BUFFER_SIZE]; /* what is currently on the terminal */
     uint64_t fb_addr;      /* guest FB address (PA, or VA when MMU is on); 0 = unset */
     CPUState *fb_cpu;      /* CPU whose MMU translates fb_addr */
-    uint32_t cursor_x;
-    uint32_t cursor_y;
+    uint16_t cursor_x;
+    uint16_t cursor_y;
+    uint32_t cursor_status;
     uint32_t default_color;
     uint32_t status;
     uint32_t start_line;   /* buffer row shown at the top of the screen */
@@ -260,24 +261,26 @@ static void vga_text_mmio_write(void *opaque, hwaddr addr, uint64_t val, unsigne
     bool cursor_moved = false; /* is cursor moved only */
     
     switch (addr) {
-    case VGA_REG_CURSOR_X:
-        if (val < VGA_COLS && s->cursor_x != val) {
-            s->cursor_x = val;
+    case VGA_REG_CURSOR_POS: {
+        uint16_t x = val & 0xFFFF;
+        uint16_t y = (val >> 16) & 0xFFFF;
+        if (x < VGA_COLS && y < VGA_ROWS &&
+            (s->cursor_x != x || s->cursor_y != y)) {
+            s->cursor_x = x;
+            s->cursor_y = y;
             cursor_moved = true;
         }
         break;
-        
-    case VGA_REG_CURSOR_Y:
-        if (val < VGA_ROWS && s->cursor_y != val) {
-            s->cursor_y = val;
-            cursor_moved = true;
-        }
+    }
+
+    case VGA_REG_CURSOR_STATUS:
+        s->cursor_status = val;
         break;
-        
+
     case VGA_REG_COLOR:
         s->default_color = val & 0xFF;
         break;
-        
+
     case VGA_REG_RESET:
         /*
          * The text buffer belongs to the guest now, so it is not cleared
@@ -286,6 +289,7 @@ static void vga_text_mmio_write(void *opaque, hwaddr addr, uint64_t val, unsigne
          */
         s->cursor_x = 0;
         s->cursor_y = 0;
+        s->cursor_status = 0;
         s->start_line = 0;
         s->status = VGA_STATUS_READY;
         s->need_full_redraw = true;
@@ -329,12 +333,12 @@ static uint64_t vga_text_mmio_read(void *opaque, hwaddr addr, unsigned size)
 {
     VGATextState *s = opaque;
     switch (addr) {
-    case VGA_REG_CURSOR_X: return s->cursor_x;
-    case VGA_REG_CURSOR_Y: return s->cursor_y;
-    case VGA_REG_COLOR:    return s->default_color;
-    case VGA_REG_START_LINE: return s->start_line;
-    case VGA_REG_FB_ADDR_LO: return extract64(s->fb_addr, 0, 32);
-    case VGA_REG_FB_ADDR_HI: return extract64(s->fb_addr, 32, 32);
+    case VGA_REG_CURSOR_POS:    return ((uint32_t)s->cursor_y << 16) | s->cursor_x;
+    case VGA_REG_CURSOR_STATUS: return s->cursor_status;
+    case VGA_REG_COLOR:         return s->default_color;
+    case VGA_REG_START_LINE:    return s->start_line;
+    case VGA_REG_FB_ADDR_LO:    return extract64(s->fb_addr, 0, 32);
+    case VGA_REG_FB_ADDR_HI:    return extract64(s->fb_addr, 32, 32);
     case VGA_REG_STATUS: {
         uint64_t ret = s->status;
         s->status &= ~VGA_STATUS_UPDATED;
@@ -369,6 +373,7 @@ static void vga_text_reset(DeviceState *dev)
     s->fb_cpu = NULL;
     s->cursor_x = 0;
     s->cursor_y = 0;
+    s->cursor_status = 0;
     s->start_line = 0;
     s->default_color = 0x07;
     s->status = VGA_STATUS_READY;

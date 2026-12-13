@@ -130,23 +130,23 @@ echo "Launching QEMU... Sending VGA to $$VGA_TARGET"; \
 
 ## Device programming model
 
-MMIO window: `0x1400` bytes at base `0x10010000`.
+MMIO window: `0x100` bytes at base `0x10010000`.
 
 Registers (all little/native endian, byte-addressable):
 
 | Offset | Name | Access | Meaning |
 | ------ | ---- | ------ | ------- |
-| `0x00` | `CURSOR_X` | R/W | Cursor column (0..79) |
-| `0x04` | `CURSOR_Y` | R/W | Cursor row (0..29) |
+| `0x00` | `CURSOR_POS` | R/W | Cursor position: bits 15..0 = X (0..79), bits 31..16 = Y (0..24) |
+| `0x04` | `CURSOR_STATUS` | R/W | Cursor status (reserved for future use) |
 | `0x08` | `COLOR` | R/W | Default color attribute |
 | `0x0C` | `STATUS` | RO | Bit0 READY, Bit1 UPDATED (cleared on read) |
-| `0x10` | `RESET` | WO | Clear buffer + cursor, full redraw |
-| `0x14` | `START_LINE` | R/W | Top visible buffer row (0..29); hardware scroll |
-| `0x18` | `FB_ADDR_LO` | WO | Frame buffer address, lower 32 bits |
-| `0x1C` | `FB_ADDR_HI` | WO | Frame buffer address, higher 32 bits (Set 0 for RV32) |
+| `0x10` | `RESET` | WO | Reset cursor + `START_LINE`, full redraw on next tick (FB untouched) |
+| `0x14` | `START_LINE` | R/W | Top visible buffer row (0..24); hardware scroll |
+| `0x18` | `FB_ADDR_LO` | R/W | Frame buffer address, lower 32 bits |
+| `0x1C` | `FB_ADDR_HI` | R/W | Frame buffer address, higher 32 bits (always 0 for RV32) |
 
 Text buffer layout: `80 * 25` cells, 2 bytes each — byte 0 = ASCII character, byte 1 = VGA attribute (low nibble = foreground, high nibble = background, with the usual intensity bit). MMIO window is sized `0x100` (must stay in sync with the `VIRT_VGA_TEXT` size in `hw/riscv/virt.c`).
 
 Writes to the buffer trigger an incremental redraw: only changed cells are re-emitted (cursor-positioned + colored) to the backend, tracked against `old_buffer`.
 
-`START_LINE` implements hardware-style scrolling: the buffer is treated as a ring of 25 rows and physical screen row `r` displays buffer row `(start_line + r) % 25`. Scrolling therefore only updates this register — no buffer data is moved. Changing it maps every cell to a new screen position, so it forces a full redraw; the cursor (`CURSOR_Y`) is a logical buffer row and is mapped through the same offset.
+`START_LINE` implements hardware-style scrolling: the buffer is treated as a ring of 25 rows and physical screen row `r` displays buffer row `(start_line + r) % 25`. Scrolling therefore only updates this register — no buffer data is moved. Changing it maps every cell to a new screen position, so it forces a full redraw; the cursor row (bits 31..16 of `CURSOR_POS`) is a logical buffer row and is mapped through the same offset.
