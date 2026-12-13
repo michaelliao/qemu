@@ -23,7 +23,7 @@ ZIP_NAME=$(basename "$ZIP_URL")
 echo "Downloading from: $ZIP_URL"
 
 # Download to base dir:
-curl -L -o "$ZIP_NAME" "$ZIP_URL"
+curl -fL -o "$ZIP_NAME" "$ZIP_URL"
 
 if [ ! -f "$ZIP_NAME" ]; then
     echo "Error: Download failed!"
@@ -34,26 +34,20 @@ fi
 echo "Unzipping: $ZIP_NAME..."
 unzip -q -o "$ZIP_NAME"
 
-# Get the name of the extracted dir "qemu-riscv-xxx":
-NEW_DIR=$(find . -maxdepth 1 -type d -name "qemu-riscv-*" | head -n 1)
+# Get the name of the extracted dir from the zip archive:
+NEW_DIR_NAME=$(unzip -Z1 "$ZIP_NAME" | head -n 1 | cut -d/ -f1)
 
-if [ -z "$NEW_DIR" ]; then
-    echo "Error: Failed to find the extracted qemu-riscv-xxx directory!"
-    rm "$ZIP_NAME"
+if [ -z "$NEW_DIR_NAME" ] || [ ! -d "$BASE_DIR/$NEW_DIR_NAME" ]; then
+    echo "Error: Failed to find the extracted directory from $ZIP_NAME!"
+    rm -f "$ZIP_NAME"
     exit 1
 fi
 
-# To convert to relative path:
-NEW_DIR_NAME=$(basename "$NEW_DIR")
-
 # Update symbol links:
-echo "Cleaning up old symbolic links..."
-rm -f "$HOME/.local/bin/qemu-system-riscv32-vga"
-rm -f "$HOME/.local/bin/qemu-system-riscv64-vga"
-
-echo "Creating new symbolic links..."
-ln -s "$BASE_DIR/$NEW_DIR_NAME/qemu-system-riscv32" "$HOME/.local/bin/qemu-system-riscv32-vga"
-ln -s "$BASE_DIR/$NEW_DIR_NAME/qemu-system-riscv64" "$HOME/.local/bin/qemu-system-riscv64-vga"
+echo "Updating symbolic links to $NEW_DIR_NAME..."
+mkdir -p "$HOME/.local/bin"
+ln -sfn "$BASE_DIR/$NEW_DIR_NAME/qemu-system-riscv32" "$HOME/.local/bin/qemu-system-riscv32-vga"
+ln -sfn "$BASE_DIR/$NEW_DIR_NAME/qemu-system-riscv64" "$HOME/.local/bin/qemu-system-riscv64-vga"
 
 # Clean up the downloaded zip file:
 rm "$ZIP_NAME"
